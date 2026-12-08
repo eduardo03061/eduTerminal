@@ -1,0 +1,60 @@
+# EduTerminal
+
+Terminal para Windows con pestañas y un panel que muestra cuánto llevas gastado en Claude, Gemini, Cursor y OpenAI. Está hecha en Rust con [egui](https://github.com/emilk/egui).
+
+- Cada comando sale en su propia tarjeta, con su código de salida y su duración.
+- Admite colores y programas a pantalla completa, como Claude Code.
+- Escribe `#` y una pregunta para consultar a la IA activa.
+
+## Instalar
+
+Necesitas [Rust](https://rustup.rs) 1.87 o posterior.
+
+```powershell
+git clone https://github.com/eduardo03061/eduTerminal.git
+cd eduTerminal
+cargo run --release
+```
+
+Solo está probada en Windows 11. El código incluye soporte para bash en Linux y macOS, pero nadie lo ha probado.
+
+## Uso de cada proveedor
+
+| Proveedor | Qué muestra | Qué necesita |
+|---|---|---|
+| Claude (Pro o Max) | Porcentaje del plan: 5 horas y semana | Git Bash, abrir `claude` en una pestaña y enviarle un mensaje |
+| Claude (API) | Tokens de los últimos 30 días | `ANTHROPIC_ADMIN_KEY` |
+| OpenAI | Tokens de los últimos 30 días | `OPENAI_ADMIN_KEY` |
+| Gemini | Solo lo que gastas dentro de EduTerminal | `GEMINI_API_KEY` |
+| Cursor | Uso del plan | Tener la sesión iniciada en Cursor |
+
+Para preguntar con `#` hace falta `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` o `GEMINI_API_KEY`. Cursor no admite preguntas.
+
+Puedes poner las claves como variables de entorno o en **☰ → Ajustes de proveedores**. Desde Ajustes se guardan **sin cifrar** en `%APPDATA%\eduterminal\config.toml`.
+
+El uso de Cursor se lee con tu sesión local y una API sin documentar, así que puede dejar de funcionar.
+
+Dentro de EduTerminal, `claude` usa un `statusLine` propio para leer el plan, que reemplaza al tuyo si tienes uno.
+
+## Atajos
+
+| Atajo | Acción |
+|---|---|
+| `↑` `↓` | Recorrer los comandos de esta sesión |
+| `Ctrl+C` | Copiar la selección; si no hay, interrumpir el programa |
+| `Ctrl+V` | Pegar |
+| `Ctrl+T` | Nueva pestaña |
+| `Ctrl+W` | Cerrar pestaña |
+| `Ctrl+B` | Mostrar u ocultar el panel |
+
+Con un programa activo, `Ctrl+letra` va al programa. Para los atajos de la app, usa `Ctrl+Shift+T`, `W` o `B`.
+
+## Tests
+
+```powershell
+cargo test
+```
+
+## Licencia
+
+[MIT](LICENSE)
