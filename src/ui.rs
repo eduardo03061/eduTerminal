@@ -394,13 +394,19 @@ fn bottom_bar(app: &mut EduApp, ctx: &egui::Context) {
                         let width = (ui.available_width() - 104.0).max(40.0);
                         let id = egui::Id::new("command");
                         if ui.memory(|memory| memory.has_focus(id)) {
-                            let (up, down) = ui.input_mut(|input| {
+                            // Shift+Tab primero: sin modificadores, egui también acepta Shift.
+                            let (back, tab, up, down) = ui.input_mut(|input| {
                                 (
+                                    input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab),
+                                    input.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
                                     input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
                                     input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
                                 )
                             });
-                            if (up || down) && app.history.step(up, &mut app.input) {
+                            let cwd = app.tabs.get(app.active).map_or("", |tab| &tab.shell.cwd);
+                            if (up || down) && app.history.step(up, &mut app.input)
+                                || (back || tab) && app.completion.step(back, cwd, &mut app.input)
+                            {
                                 let end = egui::text::CCursor::new(app.input.chars().count());
                                 let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
                                 state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
@@ -410,6 +416,7 @@ fn bottom_bar(app: &mut EduApp, ctx: &egui::Context) {
                         let response = ui.add(
                             egui::TextEdit::singleline(&mut app.input)
                                 .id(id)
+                                .lock_focus(true)
                                 .desired_width(width)
                                 .frame(false)
                                 .font(egui::TextStyle::Monospace)

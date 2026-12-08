@@ -54,6 +54,32 @@ impl History {
     }
 }
 
+/// Líneas que Tab va rotando. Valen mientras sigan la carpeta y la línea que dejó el último Tab.
+#[derive(Default)]
+pub struct Completion {
+    cwd: String,
+    lines: Vec<String>,
+    pos: usize,
+}
+
+impl Completion {
+    /// Cambia `input` por la ruta siguiente o anterior. Devuelve si había alguna.
+    pub fn step(&mut self, back: bool, cwd: &str, input: &mut String) -> bool {
+        if self.cwd != cwd || self.lines.get(self.pos) != Some(input) {
+            self.cwd = cwd.to_string();
+            self.lines = session::complete_path(cwd, input);
+            self.pos = if back { 0 } else { self.lines.len().saturating_sub(1) };
+        }
+        let len = self.lines.len();
+        if len == 0 {
+            return false;
+        }
+        self.pos = (self.pos + if back { len - 1 } else { 1 }) % len;
+        input.clone_from(&self.lines[self.pos]);
+        true
+    }
+}
+
 struct AiDone {
     tab_id: u64,
     block_id: u64,
@@ -66,6 +92,7 @@ pub struct EduApp {
     pub active: usize,
     pub input: String,
     pub history: History,
+    pub completion: Completion,
     pub menu: bool,
     pub menu_pos: egui::Pos2,
     pub menu_just_opened: bool,
@@ -102,6 +129,7 @@ impl EduApp {
             active: 0,
             input: String::new(),
             history: History::default(),
+            completion: Completion::default(),
             menu: false,
             menu_pos: egui::Pos2::ZERO,
             menu_just_opened: false,
@@ -229,6 +257,7 @@ impl EduApp {
         }
         self.input.clear();
         self.history.push(&cmd);
+        self.completion = Completion::default();
         if let Some(prompt) = cmd.strip_prefix('#') {
             let prompt = prompt.trim().to_string();
             if prompt.is_empty() {

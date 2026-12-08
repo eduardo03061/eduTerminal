@@ -41,6 +41,7 @@ Dentro de EduTerminal, `claude` usa un `statusLine` propio para leer el plan, qu
 | Atajo | Acción |
 |---|---|
 | `↑` `↓` | Recorrer los comandos de esta sesión |
+| `Tab` `Shift+Tab` | Completar archivos y carpetas (`Esc` y luego `Tab` pasa a los botones) |
 | `Ctrl+C` | Copiar la selección; si no hay, interrumpir el programa |
 | `Ctrl+V` | Pegar |
 | `Ctrl+T` | Nueva pestaña |

@@ -768,6 +768,64 @@ pub fn pretty_path_home(path: &str, home: &str) -> String {
     norm
 }
 
+/// La línea con su última palabra completada, una por cada archivo o carpeta que encaja.
+// shortcut: solo rutas y al final de la línea; preguntar a TabExpansion2 si hacen falta comandos o parámetros
+pub fn complete_path(cwd: &str, input: &str) -> Vec<String> {
+    let (mut start, mut quote, mut word) = (0, None, String::new());
+    for (index, c) in input.char_indices() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None if c.is_whitespace() => {
+                start = index + c.len_utf8();
+                word.clear();
+            }
+            _ => word.push(c),
+        }
+    }
+    // Entre comillas la shell no siempre expande ~.
+    if let Some(rest) = word.strip_prefix('~').filter(|rest| rest.starts_with(std::path::is_separator)) {
+        word = home_dir() + rest;
+    }
+    let (dir, stem) = word.split_at(word.rfind(std::path::is_separator).map_or(0, |at| at + 1));
+    let Ok(entries) = std::fs::read_dir(std::path::Path::new(cwd).join(dir)) else {
+        return Vec::new();
+    };
+    // Con .\ delante, un script se puede ejecutar y un nombre con guion no parece una opción.
+    let here = format!(".{}", std::path::MAIN_SEPARATOR);
+    let dir = if dir.is_empty() { &here } else { dir };
+    let stem = stem.to_lowercase();
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.to_lowercase().starts_with(&stem))
+        .filter(|name| !name.starts_with('.') || stem.starts_with('.'))
+        // Un salto de línea en el nombre ejecutaría la línea a medias.
+        .filter(|name| !name.chars().any(char::is_control))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+        .iter()
+        .map(|name| format!("{}{}", &input[..start], quote_path(&format!("{dir}{name}"))))
+        .collect()
+}
+
+/// Comillas simples si la ruta lleva algo que la shell podría interpretar.
+fn quote_path(path: &str) -> String {
+    if path.chars().all(|c| c.is_alphanumeric() || std::path::is_separator(c) || ":._-".contains(c)) {
+        return path.to_string();
+    }
+    let mut out = String::from("'");
+    for c in path.chars() {
+        match c {
+            // PowerShell también cierra la cadena con comillas tipográficas.
+            '\'' | '‘' | '’' | '‚' | '‛' if cfg!(windows) => out.extend([c, c]),
+            '\'' => out.push_str(r"'\''"),
+            _ => out.push(c),
+        }
+    }
+    out + "'"
+}
+
 pub fn folder_name(path: &str) -> String {
     let trimmed = path.trim_end_matches(['/', '\\']);
     trimmed
@@ -864,6 +922,38 @@ mod tests {
         assert_eq!(shell.term.callbacks().replies, b"\x1b[4;2R");
         shell.feed(format!("\x1b[?1049lfin\r\n{PROMPT}").as_bytes());
         assert_eq!(text(&shell), "fin");
+    }
+
+    #[test]
+    fn tab_completes_and_rotates_paths() {
+        let root = std::env::temp_dir().join(format!("eduterminal-tab-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Mis cosas").join("sub")).unwrap();
+        for name in ["main.rs", ".oculto", "a;b", "l’s"] {
+            std::fs::write(root.join(name), "").unwrap();
+        }
+        let cwd = root.to_str().unwrap();
+        let sep = std::path::MAIN_SEPARATOR;
+        let mut tab = crate::app::Completion::default();
+        let mut line = String::from("cd M");
+        let mut seen = Vec::new();
+        for back in [false, false, false, true] {
+            assert!(tab.step(back, cwd, &mut line));
+            seen.push(line.clone());
+        }
+        let deeper = complete_path(cwd, &format!("cd '.{sep}Mis cosas'{sep}"));
+        let risky = complete_path(cwd, "cat a");
+        let curly = complete_path(cwd, "cat l");
+        let hidden = complete_path(cwd, "cat .o");
+        let none = tab.step(false, cwd, &mut String::from("cd zzz"));
+        std::fs::remove_dir_all(&root).unwrap();
+
+        let (main, mine) = (format!("cd .{sep}main.rs"), format!("cd '.{sep}Mis cosas'"));
+        assert_eq!(seen, [main.clone(), mine.clone(), main, mine]);
+        assert_eq!(deeper, [format!("cd '.{sep}Mis cosas{sep}sub'")]);
+        assert_eq!(risky, [format!("cat '.{sep}a;b'")]);
+        assert_eq!(curly, [format!("cat '.{sep}{}'", if cfg!(windows) { "l’’s" } else { "l’s" })]);
+        assert_eq!(hidden, [format!("cat .{sep}.oculto")]);
+        assert!(!none);
     }
 
     #[test]
