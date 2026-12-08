@@ -1108,8 +1108,7 @@ fn cursor_membership() -> Result<String, String> {
 }
 
 fn cursor_db() -> Option<PathBuf> {
-    let appdata = std::env::var("APPDATA").ok()?;
-    let path = PathBuf::from(appdata).join("Cursor/User/globalStorage/state.vscdb");
+    let path = crate::config::data_dir()?.join("Cursor/User/globalStorage/state.vscdb");
     path.exists().then_some(path)
 }
 

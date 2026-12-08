@@ -278,11 +278,20 @@ fn first_nonempty(a: &str, b: &str) -> String {
     b.trim().to_string()
 }
 
+/// Donde las apps guardan sus datos. En macOS, ~/Library es privada; el resto de la home no siempre.
+pub fn data_dir() -> Option<PathBuf> {
+    let (var, sub) = if cfg!(target_os = "macos") {
+        ("HOME", "Library/Application Support")
+    } else {
+        ("APPDATA", "")
+    };
+    let base = std::env::var(var).ok().filter(|base| !base.is_empty())?;
+    Some(PathBuf::from(base).join(sub))
+}
+
 pub fn app_dir() -> PathBuf {
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        if !appdata.is_empty() {
-            return PathBuf::from(appdata).join("eduterminal");
-        }
+    if let Some(dir) = data_dir() {
+        return dir.join("eduterminal");
     }
     if let Ok(home) = std::env::var("HOME") {
         return PathBuf::from(home).join(".eduterminal");

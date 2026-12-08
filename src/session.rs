@@ -656,10 +656,11 @@ fn shell_command(script: &std::path::Path) -> CommandBuilder {
 #[cfg(not(windows))]
 fn shell_command(script: &std::path::Path) -> CommandBuilder {
     let mut cmd = CommandBuilder::new("bash");
+    // bash exige las opciones largas antes que -i.
     cmd.arg("--noprofile");
-    cmd.arg("-i");
     cmd.arg("--rcfile");
     cmd.arg(script);
+    cmd.arg("-i");
     cmd
 }
 
@@ -954,6 +955,28 @@ mod tests {
         assert_eq!(curly, [format!("cat '.{sep}{}'", if cfg!(windows) { "l’’s" } else { "l’s" })]);
         assert_eq!(hidden, [format!("cat .{sep}.oculto")]);
         assert!(!none);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn real_shell_runs_and_interrupts_commands() {
+        let mut tab = spawn_shell(0, Default::default());
+        let mut run = |cmd: &str, stop: bool| {
+            tab.shell.submit(cmd.into());
+            tab.write(cmd).unwrap();
+            let start = Instant::now();
+            while tab.shell.busy() && start.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(50));
+                tab.pump();
+                if stop && start.elapsed() > Duration::from_secs(1) {
+                    tab.interrupt();
+                }
+            }
+            let block = tab.shell.blocks.last().unwrap();
+            (plain_text(&block.output), block.exit)
+        };
+        assert_eq!(run("echo hola; (exit 3)", false), ("hola".into(), Some(3)));
+        assert_eq!(run("sleep 60", true).1, Some(130));
     }
 
     #[test]

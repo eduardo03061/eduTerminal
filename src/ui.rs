@@ -4,6 +4,10 @@ use crate::providers::{self, CardModel, StatusKind};
 use crate::session::{self, Block, BlockKind, Span, Style};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Frame, Margin, RichText, Sense, Stroke};
 
+const MAC: bool = cfg!(target_os = "macos");
+/// La tecla de los atajos de la app.
+const CMD: &str = if MAC { "Cmd" } else { "Ctrl" };
+
 const BG: Color32 = Color32::from_rgb(13, 17, 23);
 const SIDE: Color32 = Color32::from_rgb(16, 21, 28);
 const TOP: Color32 = Color32::from_rgb(14, 18, 24);
@@ -63,7 +67,8 @@ pub fn install_interrupt(ctx: &egui::Context) {
                 let mut selection = egui::text_selection::LabelSelectionState::load(ctx);
                 selection.clear_selection();
                 selection.store(ctx);
-            } else {
+            } else if !MAC {
+                // En macOS esto es Cmd+C; Ctrl+C llega al programa como cualquier tecla.
                 ctx.data_mut(|data| data.insert_temp(interrupt_id(), true));
                 ctx.request_repaint();
             }
@@ -255,12 +260,13 @@ fn forward_program_keys(app: &mut EduApp, ctx: &egui::Context) {
     }
 }
 
-/// Lo que una terminal le manda al programa por cada evento. Ctrl+C va aparte, en `install_interrupt`.
+/// Lo que una terminal le manda al programa por cada evento. Fuera de macOS, Ctrl+C va aparte, en `install_interrupt`.
 fn event_bytes(event: &egui::Event, held: egui::Modifiers, app_cursor: bool, bracketed: bool) -> Vec<u8> {
     match event {
-        // Alt+letra ya sale como Esc+letra en el evento de tecla.
-        egui::Event::Text(text) if !held.alt && !text.chars().any(char::is_control) => text.clone().into_bytes(),
-        egui::Event::Cut => vec![0x18],
+        // Alt+letra ya sale como Esc+letra en el evento de tecla. En macOS, Option escribe símbolos como @ o {.
+        egui::Event::Text(text) if (MAC || !held.alt) && !text.chars().any(char::is_control) => text.clone().into_bytes(),
+        egui::Event::Ime(egui::ImeEvent::Commit(text)) => text.clone().into_bytes(),
+        egui::Event::Cut if !MAC => vec![0x18],
         egui::Event::Paste(text) => {
             // Sin Esc, lo pegado no puede cerrar el pegado ni mandar órdenes a la terminal.
             let text = text.replace('\x1b', "").replace("\r\n", "\r").replace('\n', "\r");
@@ -304,8 +310,8 @@ fn key_bytes(key: egui::Key, mods: egui::Modifiers, app_cursor: bool) -> Vec<u8>
             };
             return match (mods.ctrl, mods.alt, mods.shift) {
                 (true, false, false) => vec![letter & 0x1f],
-                (false, true, false) => vec![0x1b, letter.to_ascii_lowercase()],
-                (false, true, true) => vec![0x1b, *letter],
+                (false, true, false) if !MAC => vec![0x1b, letter.to_ascii_lowercase()],
+                (false, true, true) if !MAC => vec![0x1b, *letter],
                 _ => Vec::new(),
             };
         }
@@ -365,9 +371,9 @@ fn bottom_bar(app: &mut EduApp, ctx: &egui::Context) {
                     if app.busy() && !app.menu && !app.settings {
                         forward_program_keys(app, ui.ctx());
                         let label = ui.label(
-                            RichText::new(
-                                "El programa está activo y recibe el teclado. Ctrl+C lo interrumpe. Atajos de la app: Ctrl+Shift+T, W, B.",
-                            )
+                            RichText::new(format!(
+                                "El programa está activo y recibe el teclado. Ctrl+C lo interrumpe. Atajos de la app: {CMD}+Shift+T, W, B.",
+                            ))
                             .monospace()
                             .size(13.0)
                             .color(TEAL),
@@ -387,6 +393,11 @@ fn bottom_bar(app: &mut EduApp, ctx: &egui::Context) {
                                 },
                             );
                         });
+                        if MAC {
+                            // Sin esto, macOS no compone los acentos (´ y luego a).
+                            let rect = label.rect;
+                            ui.output_mut(|out| out.ime = Some(egui::output::IMEOutput { rect, cursor_rect: rect }));
+                        }
                         app.focus_input = true;
                     } else {
                     ui.horizontal(|ui| {
@@ -464,7 +475,7 @@ fn center(app: &mut EduApp, ctx: &egui::Context) {
             let Some(tab) = app.tabs.get(app.active) else {
                 ui.add_space(28.0);
                 ui.label(RichText::new("No hay pestañas.").size(18.0));
-                ui.label(RichText::new("Pulsa + o Ctrl+T para abrir una.").color(MUTED));
+                ui.label(RichText::new(format!("Pulsa + o {CMD}+T para abrir una.")).color(MUTED));
                 return;
             };
             egui::ScrollArea::vertical()
@@ -712,18 +723,18 @@ fn menu(app: &mut EduApp, ctx: &egui::Context) {
                 .inner_margin(Margin::same(6))
                 .show(ui, |ui| {
                     ui.set_min_width(230.0);
-                    if menu_item(ui, "Nueva pestaña          Ctrl+T") {
+                    if menu_item(ui, &format!("Nueva pestaña          {CMD}+T")) {
                         app.new_tab();
                     }
-                    if menu_item(ui, "Cerrar pestaña        Ctrl+W") {
+                    if menu_item(ui, &format!("Cerrar pestaña        {CMD}+W")) {
                         app.close_tab();
                     }
                     let side = if app.config.sidebar {
-                        "Ocultar proveedores   Ctrl+B"
+                        format!("Ocultar proveedores   {CMD}+B")
                     } else {
-                        "Mostrar proveedores   Ctrl+B"
+                        format!("Mostrar proveedores   {CMD}+B")
                     };
-                    if menu_item(ui, side) {
+                    if menu_item(ui, &side) {
                         app.config.sidebar = !app.config.sidebar;
                         let _ = app.config.save();
                         app.menu = false;
@@ -1025,7 +1036,11 @@ mod tests {
         assert_eq!(key(Key::Tab, Modifiers::SHIFT), b"\x1b[Z");
         assert_eq!(key(Key::W, Modifiers::CTRL), [0x17]);
         assert_eq!(key(Key::W, Modifiers::CTRL | Modifiers::SHIFT), b"");
-        assert_eq!(key(Key::V, Modifiers::ALT), b"\x1bv");
+        // En macOS, Option+tecla es texto y Cmd+X no es Ctrl+X.
+        assert_eq!(key(Key::V, Modifiers::ALT), if MAC { &b""[..] } else { b"\x1bv" });
+        assert_eq!(event_bytes(&Event::Text("@".into()), Modifiers::ALT, false, false), if MAC { &b"@"[..] } else { b"" });
+        assert_eq!(event_bytes(&Event::Cut, Modifiers::COMMAND, false, false), if MAC { &b""[..] } else { b"\x18" });
+        assert_eq!(event_bytes(&Event::Ime(egui::ImeEvent::Commit("á".into())), Modifiers::NONE, false, false), "á".as_bytes());
         assert_eq!(key(Key::Enter, Modifiers::ALT), b"\x1b\r");
         assert_eq!(key(Key::ArrowLeft, Modifiers::CTRL), b"\x1b[1;5D");
         assert_eq!(key_bytes(Key::ArrowUp, Modifiers::NONE, true), b"\x1bOA");
