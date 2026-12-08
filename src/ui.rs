@@ -65,6 +65,7 @@ pub fn install_interrupt(ctx: &egui::Context) {
                 selection.store(ctx);
             } else {
                 ctx.data_mut(|data| data.insert_temp(interrupt_id(), true));
+                ctx.request_repaint();
             }
         }),
     );

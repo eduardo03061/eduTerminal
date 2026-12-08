@@ -81,6 +81,8 @@ pub struct EduApp {
     pub focus_input: bool,
     usage_tx: mpsc::Sender<Config>,
     usage_rx: mpsc::Receiver<Vec<UsageSnap>>,
+    /// Los hilos la usan para pedir un cuadro cuando traen algo nuevo.
+    ctx: egui::Context,
     ai_tx: mpsc::Sender<AiDone>,
     ai_rx: mpsc::Receiver<AiDone>,
     next_tab: u64,
@@ -93,7 +95,7 @@ impl EduApp {
         crate::ui::install_interrupt(&cc.egui_ctx);
         let (config, config_error) = Config::load();
         let ledger = Ledger::load();
-        let (usage_tx, usage_rx) = start_usage();
+        let (usage_tx, usage_rx) = start_usage(cc.egui_ctx.clone());
         let (ai_tx, ai_rx) = mpsc::channel();
         let mut app = Self {
             tabs: Vec::new(),
@@ -115,11 +117,12 @@ impl EduApp {
             focus_input: true,
             usage_tx,
             usage_rx,
+            ctx: cc.egui_ctx.clone(),
             ai_tx,
             ai_rx,
             next_tab: 1,
         };
-        app.tabs.push(session::spawn_shell(0));
+        app.tabs.push(session::spawn_shell(0, cc.egui_ctx.clone()));
         app.refresh();
         app
     }
@@ -179,7 +182,7 @@ impl EduApp {
     pub fn new_tab(&mut self) {
         let id = self.next_tab;
         self.next_tab += 1;
-        self.tabs.push(session::spawn_shell(id));
+        self.tabs.push(session::spawn_shell(id, self.ctx.clone()));
         self.active = self.tabs.len() - 1;
         self.focus_input = true;
         self.menu = false;
@@ -265,6 +268,7 @@ impl EduApp {
         let tab_id = tab.id;
         let cfg = self.config.clone();
         let tx = self.ai_tx.clone();
+        let ctx = self.ctx.clone();
         std::thread::spawn(move || {
             let result = providers::chat(&cfg, provider, &prompt);
             let _ = tx.send(AiDone {
@@ -273,6 +277,7 @@ impl EduApp {
                 provider,
                 result,
             });
+            ctx.request_repaint();
         });
     }
 
@@ -359,7 +364,7 @@ fn parse_limit(text: &str, fallback: u64) -> u64 {
     text.trim().replace(['_', ' '], "").parse().unwrap_or(fallback)
 }
 
-fn start_usage() -> (mpsc::Sender<Config>, mpsc::Receiver<Vec<UsageSnap>>) {
+fn start_usage(ctx: egui::Context) -> (mpsc::Sender<Config>, mpsc::Receiver<Vec<UsageSnap>>) {
     let (tx, rx) = mpsc::channel();
     let (snap_tx, snap_rx) = mpsc::channel();
     std::thread::Builder::new()
@@ -383,6 +388,7 @@ fn start_usage() -> (mpsc::Sender<Config>, mpsc::Receiver<Vec<UsageSnap>>) {
                 if snap_tx.send(providers::fetch_all(&cfg)).is_err() {
                     break;
                 }
+                ctx.request_repaint();
             }
         })
         .ok();
@@ -393,7 +399,6 @@ impl eframe::App for EduApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.pump();
         crate::ui::draw(self, ctx);
-        ctx.request_repaint_after(Duration::from_millis(40));
     }
 }
 

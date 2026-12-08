@@ -502,8 +502,8 @@ impl Drop for Tab {
     }
 }
 
-pub fn spawn_shell(id: u64) -> Tab {
-    match try_spawn(id) {
+pub fn spawn_shell(id: u64, ctx: eframe::egui::Context) -> Tab {
+    match try_spawn(id, ctx) {
         Ok(tab) => tab,
         Err(err) => dead_tab(id, err),
     }
@@ -522,7 +522,7 @@ fn allow_ctrl_c() {
 #[cfg(not(windows))]
 fn allow_ctrl_c() {}
 
-fn try_spawn(id: u64) -> Result<Tab, String> {
+fn try_spawn(id: u64, ctx: eframe::egui::Context) -> Result<Tab, String> {
     allow_ctrl_c();
     let script = init_script()?;
     let cwd = start_cwd();
@@ -548,7 +548,11 @@ fn try_spawn(id: u64) -> Result<Tab, String> {
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name(format!("shell-{id}"))
-        .spawn(move || read_loop(reader, tx))
+        .spawn(move || {
+            read_loop(reader, tx, &ctx);
+            // `tx` ya se soltó: este cuadro muestra que la shell se cerró.
+            ctx.request_repaint();
+        })
         .map_err(|e| e.to_string())?;
     Ok(Tab {
         id,
@@ -578,12 +582,13 @@ fn dead_tab(id: u64, err: String) -> Tab {
     }
 }
 
-fn read_loop(mut reader: Box<dyn Read + Send>, tx: mpsc::Sender<Vec<u8>>) {
+fn read_loop(mut reader: Box<dyn Read + Send>, tx: mpsc::Sender<Vec<u8>>, ctx: &eframe::egui::Context) {
     let mut buf = [0u8; 8192];
     while let Ok(n @ 1..) = reader.read(&mut buf) {
         if tx.send(buf[..n].to_vec()).is_err() {
             break;
         }
+        ctx.request_repaint();
     }
 }
 
