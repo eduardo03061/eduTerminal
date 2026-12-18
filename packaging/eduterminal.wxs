@@ -1,0 +1,26 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- UpgradeCode no debe cambiar nunca: es lo que permite actualizar sobre una versión anterior -->
+  <Package Name="EduTerminal" Manufacturer="Eduardo Hernandez" Version="$(Version)"
+           UpgradeCode="e0409495-b710-48db-9f01-e6c3899b2bc6" Language="3082" Codepage="1252">
+    <MajorUpgrade DowngradeErrorMessage="Ya tienes instalada una versión más nueva de EduTerminal." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="icon.ico" SourceFile="..\assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="icon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/eduardo03061/eduTerminal" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="avisos.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="EduTerminal">
+        <Component>
+          <File Source="..\target\release\eduterminal.exe" KeyPath="yes">
+            <Shortcut Name="EduTerminal" Directory="ProgramMenuFolder" Icon="icon.ico"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+          </File>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+  </Package>
+</Wix>

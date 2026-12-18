@@ -436,7 +436,11 @@ pub fn run() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 820.0])
             .with_min_inner_size([960.0, 640.0])
-            .with_title("EduTerminal"),
+            .with_title("EduTerminal")
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
+                    .expect("assets/icon.png es un PNG válido"),
+            ),
         ..Default::default()
     };
     eframe::run_native(

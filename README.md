@@ -18,6 +18,18 @@ cargo run --release
 
 Está probada en Windows 11 (PowerShell) y en macOS (bash, sin cargar tu `.zshrc` ni tu `.bash_profile`). El código incluye soporte para Linux, pero nadie lo ha probado.
 
+### Instalador para Windows
+
+Con [WiX 5](https://wixtoolset.org) y su extensión de interfaz:
+
+```powershell
+dotnet tool install -g wix --version 5.0.2
+wix extension add -g WixToolset.UI.wixext/5.0.2
+.\packaging\build.ps1   # crea target\EduTerminal-<versión>.msi
+```
+
+Los avisos que el instalador pide aceptar están en `packaging/avisos.rtf`. El icono se genera con `python packaging/icon.py` (necesita Pillow).
+
 ## Uso de cada proveedor
 
 | Proveedor | Qué muestra | Qué necesita |
