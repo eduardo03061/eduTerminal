@@ -2,7 +2,7 @@ use crate::config::{app_dir, claude_usage_path};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use std::io::{Read, Write};
 use std::num::NonZeroU16;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -611,9 +611,16 @@ fn claude_settings() -> Result<PathBuf, String> {
 }
 
 fn start_cwd() -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
     std::env::current_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| home_dir())
+        .ok()
+        .filter(|dir| !is_launcher_dir(dir, &exe))
+        .map_or_else(home_dir, |p| p.display().to_string())
+}
+
+/// El acceso directo de Windows abre la app en su propia carpeta y el Finder en `/`: nadie eligió esa carpeta.
+fn is_launcher_dir(dir: &Path, exe: &Path) -> bool {
+    dir == Path::new("/") || exe.parent() == Some(dir)
 }
 
 fn home_dir() -> String {
@@ -878,6 +885,14 @@ mod tests {
 
     fn text(shell: &ShellOut) -> String {
         plain_text(&shell.blocks[0].output)
+    }
+
+    #[test]
+    fn only_a_launcher_dir_is_replaced_by_home() {
+        let exe = Path::new("/apps/EduTerminal/eduterminal");
+        assert!(is_launcher_dir(Path::new("/"), exe));
+        assert!(is_launcher_dir(Path::new("/apps/EduTerminal"), exe));
+        assert!(!is_launcher_dir(Path::new("/repo"), exe));
     }
 
     #[test]
