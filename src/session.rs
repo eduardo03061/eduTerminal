@@ -141,6 +141,15 @@ impl ShellOut {
         id
     }
 
+    /// `cls` y `clear` borran las tarjetas, que la shell no ve; lo que sigue en marcha se queda.
+    pub fn try_clear(&mut self, cmd: &str) -> bool {
+        let clear = ["cls", "clear"].iter().any(|name| cmd.eq_ignore_ascii_case(name));
+        if clear {
+            self.blocks.retain(|block| block.finished.is_none());
+        }
+        clear
+    }
+
     pub fn push_ai(&mut self, model: String) -> u64 {
         let id = self.alloc();
         self.blocks.push(Block {
@@ -906,6 +915,19 @@ mod tests {
         assert_eq!(shell.blocks[0].output[0].style.fg, vt100::Color::Idx(1));
         assert_eq!(shell.blocks[0].exit, Some(0));
         assert_eq!((shell.cwd.as_str(), shell.branch.as_str()), (r"C:\repo;x", "dev"));
+    }
+
+    #[test]
+    fn cls_and_clear_keep_only_what_is_running() {
+        for cmd in ["cls", "clear", "CLS"] {
+            let mut shell = ready("echo hola");
+            shell.feed(format!("echo hola\r\nhola\r\n{PROMPT}").as_bytes());
+            assert!(!shell.try_clear("clear-host x"));
+            assert_eq!(shell.blocks.len(), 1);
+            let ai = shell.push_ai("modelo".into());
+            assert!(shell.try_clear(cmd));
+            assert_eq!(shell.blocks.iter().map(|block| block.id).collect::<Vec<_>>(), [ai]);
+        }
     }
 
     #[test]

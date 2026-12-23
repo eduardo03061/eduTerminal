@@ -5,6 +5,7 @@ Terminal para Windows y macOS con pestañas y un panel que muestra cuánto lleva
 - Cada comando sale en su propia tarjeta, con su código de salida y su duración.
 - Admite colores y programas a pantalla completa, como Claude Code.
 - Escribe `#` y una pregunta para consultar a la IA activa.
+- `cls` o `clear` limpian la pestaña.
 
 ## Instalar
 

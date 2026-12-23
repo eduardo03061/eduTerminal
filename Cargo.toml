@@ -1,6 +1,6 @@
 [package]
 name = "eduterminal"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2021"
 description = "Terminal con pestañas y uso real de proveedores de IA"
 license = "MIT"

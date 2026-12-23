@@ -277,6 +277,9 @@ impl EduApp {
         let Some(tab) = self.tabs.get_mut(self.active) else {
             return;
         };
+        if tab.shell.try_clear(&cmd) {
+            return;
+        }
         if !tab.alive {
             tab.shell.push_note("Esta shell ya no está activa. Abre otra pestaña.");
             return;
